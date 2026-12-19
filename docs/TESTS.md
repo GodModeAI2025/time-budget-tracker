@@ -50,3 +50,9 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 Die Berichtstabelle und die Liste der Buchungen sind als eigene Bereiche benannt und per Tastatur erreichbar.
 
 Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
+
+## Parallele Buchungen und Projekte erhalten
+
+Beim Bearbeiten werden die gespeicherten Werte erneut geprüft. Nach Pause und Neustart zeigt die Stoppuhr „Fortsetzen“. Stoppen und buchen übernimmt die erfasste Dauer.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
