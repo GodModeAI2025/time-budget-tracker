@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#f8f8fb">
+  <title>Zeiterfassung, Stundenzettel &amp; Projektbudget-Tracker</title>
+<meta property="og:image" content="https://godmodeai2025.github.io/time-budget-tracker/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Zeiterfassung, Stundenzettel &amp; Projektbudget-Tracker">
+<meta property="og:description" content="Zeiterfassung, Stundenzettel und Projektbudget-Tracker als eigenständige HTML-App, lokal und offline.">
+<meta property="og:url" content="https://godmodeai2025.github.io/time-budget-tracker/">
+<meta name="description" content="Zeiterfassung, Stundenzettel und Projektbudget-Tracker als eigenständige HTML-App, lokal und offline.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23613bd6'/%3E%3Ccircle cx='32' cy='34' r='16' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M32 24v10l7 4M26 14h12' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #f8f8fb;
+      --surface: #ffffff;
+      --ink: #221e32;
+      --sub: #666376;
+      --brand: #613bd6;
+      --accent: #6b45e7;
+      --deep: #4a29b7;
+      --pale: #f1edff;
+      --edge: #e5e3eb;
+      --teal: #12624e;
+      --teal-pale: #e8f5f0;
+      --warn: #b25e09;
+      --warn-pale: #fff3e0;
+      --error: #ab2450;
+      --error-pale: #fdecf2;
+      --shadow: 0 6px 20px #29204406, 0 1px 3px #20134505;
+      --radius: 14px;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.45; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .hidden { display: none !important; }
+
+    header.topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--edge); padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { width: 34px; height: 34px; border-radius: 10px; background: var(--brand); color: #fff; display: grid; place-items: center; }
+    .brand-title { font-weight: 700; font-size: 16px; }
+    nav.view-tabs { display: inline-flex; background: var(--bg); padding: 4px; border-radius: 11px; border: 1px solid var(--edge); gap: 4px; }
+    nav.view-tabs button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; font-weight: 600; font-size: 13.5px; color: var(--sub); }
+    nav.view-tabs button[aria-selected="true"] { background: var(--surface); color: var(--brand); box-shadow: 0 1px 3px #20134514; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--pale); color: var(--brand); }
+    .pill.ok { background: var(--teal-pale); color: var(--teal); }
+    .pill.warn { background: var(--warn-pale); color: var(--warn); }
+    .pill.err { background: var(--error-pale); color: var(--error); }
+    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600; }
+    .btn:hover { background: var(--pale); border-color: #d6ccf7; }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn.primary:hover { background: var(--deep); }
+    .btn.teal { background: var(--teal); border-color: var(--teal); color: #fff; }
+    .btn.danger { color: var(--error); }
+    .btn.danger:hover { background: var(--error-pale); }
+    .btn.sm { padding: 5px 9px; font-size: 12.5px; }
+
+    main.wrap { max-width: 1380px; margin: 16px auto 32px; padding: 0 16px; }
+    .card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px; }
+
+    /* Live Timer Banner */
+    .timer-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: linear-gradient(135deg, #ffffff 0%, #f5f2ff 100%);
+      border: 1px solid #dcd3f7;
+    }
+    .timer-clock {
+      font-family: var(--mono); font-size: 28px; font-weight: 800; color: var(--brand);
+      min-width: 138px; text-align: center; font-variant-numeric: tabular-nums;
+      background: var(--surface); padding: 6px 12px; border-radius: 10px; border: 1px solid var(--edge);
+    }
+    .timer-clock.running { border-color: var(--teal); color: var(--teal); background: var(--teal-pale); }
+    .timer-input { padding: 8px 10px; border: 1px solid var(--edge); border-radius: 9px; background: var(--surface); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-val { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .kpi-sub { font-size: 12px; color: var(--teal); font-weight: 600; margin-top: 2px; }
+
+    .toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    table.data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    table.data-table th, table.data-table td { padding: 9px 11px; border-bottom: 1px solid var(--edge); text-align: left; }
+    table.data-table th { font-size: 12px; color: var(--sub); text-transform: uppercase; background: var(--bg); }
+    table.data-table td.num, table.data-table th.num { text-align: right; font-family: var(--mono); }
+    table.data-table tr.total-row td { font-weight: 800; background: var(--pale); color: var(--brand); }
+
+    /* Project Budget Cards */
+    .proj-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .proj-card { background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; }
+    .burn-track { height: 10px; background: var(--edge); border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
+    .burn-fill { height: 100%; border-radius: 999px; transition: width .2s; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--sub); text-transform: uppercase; }
+    .field input, .field select { padding: 8px 10px; border: 1px solid var(--edge); border-radius: 9px; background: var(--surface); }
+
+    dialog { border: 1px solid var(--edge); border-radius: 16px; padding: 0; max-width: 600px; width: calc(100% - 24px); box-shadow: 0 24px 60px #221e322e; color: var(--ink); background: var(--surface); }
+    dialog::backdrop { background: rgba(34, 30, 50, 0.42); backdrop-filter: blur(3px); }
+    .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--edge); }
+    .dlg-head h2 { margin: 0; font-size: 17px; }
+    .dlg-body { padding: 18px 20px; max-height: 72vh; overflow: auto; }
+    .dlg-foot { padding: 12px 20px; border-top: 1px solid var(--edge); display: flex; justify-content: flex-end; gap: 8px; background: var(--bg); }
+
+    footer.legal { max-width: 1380px; margin: 0 auto 28px; padding: 0 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--sub); }
+    .toast { position: fixed; bottom: 18px; right: 18px; z-index: 80; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 600; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .2s, transform .2s; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media print {
+      @page { size: A4; margin: 15mm; }
+      header.topbar, .timer-bar, .no-print, footer.legal, .toast { display: none !important; }
+      body { background: #fff; }
+      .card { border: 0; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>
+        </svg>
+      </div>
+      <span class="brand-title">Zeiterfassung &amp; Projektbudget</span>
+    </div>
+
+    <nav class="view-tabs" role="tablist" aria-label="Bereich">
+      <button role="tab" aria-selected="true" data-view="timesheet">Timer &amp; Timesheet</button>
+      <button role="tab" aria-selected="false" data-view="projects">Projekte &amp; Budgets</button>
+      <button role="tab" aria-selected="false" data-view="reports">Auswertung &amp; Stundenzettel</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <span id="saveStatus" class="pill ok"><span class="dot"></span>Lokal gespeichert</span>
+      <button id="btnData" class="btn sm">CSV / Backup</button>
+      <button id="btnPrint" class="btn sm">Stundenzettel drucken</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- LIVE TIMER -->
+    <section class="card timer-bar" aria-label="Live-Stoppuhr">
+      <div id="timerDisplay" class="timer-clock">00:00:00</div>
+      <select id="tmProject" class="timer-input" style="min-width:190px;" aria-label="Projekt"></select>
+      <input id="tmNote" class="timer-input" type="text" style="flex:1;min-width:200px;" placeholder="Woran arbeiten Sie gerade?" aria-label="Tätigkeit">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;">
+        <input id="tmBillable" type="checkbox" checked style="width:17px;height:17px;accent-color:var(--brand);"> Abrechenbar
+      </label>
+      <button id="btnTimerToggle" class="btn primary">▶ Start</button>
+      <button id="btnTimerSave" class="btn teal">✓ Stop &amp; Buchen</button>
+      <button id="btnTimerReset" class="btn sm danger">Zurücksetzen</button>
+    </section>
+
+    <!-- VIEW 1: TIMESHEET -->
+    <section id="view-timesheet" aria-label="Wochen-Timesheet und Zeiteinträge">
+      <div class="card">
+        <div class="toolbar-row">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:16px;">Wochen-Timesheet</strong>
+            <span id="weekLabel" class="pill">KW</span>
+          </div>
+          <div class="no-print" style="display:flex;gap:6px;">
+            <button id="btnPrevWeek" class="btn sm">← Vorherige</button>
+            <button id="btnThisWeek" class="btn sm">Diese Woche</button>
+            <button id="btnNextWeek" class="btn sm">Nächste →</button>
+          </div>
+        </div>
+        <div style="overflow:auto;">
+          <table id="weekTable" class="data-table"></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar-row">
+          <strong style="font-size:16px;">Erfasste Zeiteinträge</strong>
+          <button id="btnManualEntry" class="btn primary no-print">+ Manueller Eintrag</button>
+        </div>
+        <div style="overflow:auto;">
+          <table id="entriesTable" class="data-table"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: PROJECTS & BUDGETS -->
+    <section id="view-projects" class="card hidden" aria-label="Projekte und Budgets">
+      <div class="toolbar-row">
+        <div>
+          <strong style="font-size:16px;">Projektbudgets &amp; Ampel-Überwachung</strong>
+          <span style="font-size:13px;color:var(--sub);margin-left:8px;">Grün &lt; 80 % · Warnung 80–99 % · Überschritten ≥ 100 %</span>
+        </div>
+        <button id="btnNewProject" class="btn primary no-print">+ Neues Projekt</button>
+      </div>
+      <div id="projectsGrid" class="proj-grid"></div>
+    </section>
+
+    <!-- VIEW 3: REPORTS -->
+    <section id="view-reports" class="hidden" aria-label="Auswertung und Stundenzettel">
+      <div id="repKpis" class="kpi-grid"></div>
+      <div class="card">
+        <div class="toolbar-row no-print">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <select id="repProject" class="timer-input"></select>
+            <input id="repFrom" type="date" class="timer-input">
+            <span>bis</span>
+            <input id="repTo" type="date" class="timer-input">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="btnRepCsv" class="btn primary">Stundenzettel als CSV</button>
+            <button id="btnRepPrint" class="btn">Als PDF drucken</button>
+          </div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <h2 id="repHeading" style="margin:0 0 4px;font-size:19px;">Leistungsnachweis / Stundenzettel</h2>
+          <div id="repSub" style="font-size:13px;color:var(--sub);"></div>
+        </div>
+        <div style="overflow:auto;">
+          <table id="repTable" class="data-table"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="legal">
+    <span>100 % Local-First Zeiterfassung (IndexedDB + Web-Worker-Timer + BroadcastChannel-Sync)</span>
+    <span>MIT-Lizenz · Zeiterfassung &amp; Projektbudget v1.0</span>
+  </footer>
+
+  <!-- MANUAL ENTRY DIALOG -->
+  <dialog id="entryDialog">
+    <div class="dlg-head"><h2>Zeiteintrag erfassen</h2><button class="btn sm" data-close>Schließen</button></div>
+    <form id="entryForm">
+      <div class="dlg-body form-grid">
+        <div class="field"><label for="eProject">Projekt</label><select id="eProject"></select></div>
+        <div class="field"><label for="eDate">Datum</label><input id="eDate" type="date" required></div>
+        <div class="field"><label for="eHours">Dauer (Stunden, z. B. 1.5)</label><input id="eHours" type="number" step="0.25" min="0.25" required></div>
+        <div class="field" style="justify-content:end;">
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;color:var(--ink);">
+            <input id="eBillable" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--brand);"> Abrechenbar
+          </label>
+        </div>
+        <div class="field full"><label for="eNote">Tätigkeitsbeschreibung</label><input id="eNote" required placeholder="z. B. Architektur-Workshop & Dokumentation"></div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- PROJECT DIALOG -->
+  <dialog id="projectDialog">
+    <div class="dlg-head"><h2 id="projDlgTitle">Projekt</h2><button class="btn sm" data-close>Schließen</button></div>
+    <form id="projectForm">
+      <div class="dlg-body form-grid">
+        <input type="hidden" id="pId">
+        <div class="field full"><label for="pName">Projektname</label><input id="pName" required></div>
+        <div class="field"><label for="pClient">Kunde / Abteilung</label><input id="pClient" required></div>
+        <div class="field"><label for="pRate">Stundensatz (€)</label><input id="pRate" type="number" min="0" step="5" required></div>
+        <div class="field"><label for="pBudget">Stundenbudget (Std.)</label><input id="pBudget" type="number" min="1" step="1" required></div>
+        <div class="field" style="justify-content:end;">
+          <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;color:var(--ink);">
+            <input id="pBillable" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--brand);"> Standardmäßig abrechenbar
+          </label>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" id="btnDelProject" class="btn danger hidden" style="margin-right:auto;">Löschen</button>
+        <button type="button" class="btn" data-close>Abbrechen</button>
+        <button type="submit" class="btn primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DATA DIALOG -->
+  <dialog id="dataDialog">
+    <div class="dlg-head"><h2>CSV-Export, JSON-Backup &amp; Merge</h2><button class="btn sm" data-close>Schließen</button></div>
+    <div class="dlg-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button id="btnExpAllCsv" class="btn primary sm">Alle Zeiteinträge als CSV</button>
+        <button id="btnExpJson" class="btn sm">JSON-Backup speichern</button>
+        <label class="btn sm">JSON ersetzen<input id="fileJsonReplace" type="file" accept=".json" hidden></label>
+        <label class="btn sm">JSON zusammenführen (Merge)<input id="fileJsonMerge" type="file" accept=".json" hidden></label>
+      </div>
+      <button id="btnResetSample" class="btn danger sm">Beispieldaten wiederherstellen</button>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-close>Schließen</button></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const $ = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+    const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36));
+    const NODE_ID = uid();
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const fmtEur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+    const fmtH = (min) => (min / 60).toFixed(2).replace(".", ",") + " h";
+
+    let toastTimer = null;
+    function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600); }
+
+    const DB_NAME = "time-budget-tracker-db", STORE = "tracker", LS_KEY = "time-budget-tracker-v1";
+    function openDb() {
+      return new Promise((res, rej) => {
+        if (!("indexedDB" in window)) return rej(new Error("no-idb"));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "key" }); };
+        req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error);
+      });
+    }
+    async function saveData(data) {
+      try {
+        const db = await openDb();
+        await new Promise((res, rej) => { const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).put({ key: "current", data }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      } catch { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {} }
+    }
+    async function loadData() {
+      try {
+        const db = await openDb();
+        const r = await new Promise((res, rej) => { const tx = db.transaction(STORE, "readonly"); const q = tx.objectStore(STORE).get("current"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+        if (r && r.data) return r.data;
+      } catch {}
+      try { const raw = localStorage.getItem(LS_KEY); if (raw) return JSON.parse(raw); } catch {}
+      return null;
+    }
+
+    function isoDayOffset(days) {
+      const d = new Date(); d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function mondayOf(date) {
+      const d = new Date(date);
+      const day = d.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function createSampleTracker() {
+      const now = Date.now();
+      const mon = mondayOf(new Date());
+      const dStr = (off) => { const d = new Date(mon); d.setDate(mon.getDate() + off); return d.toISOString().slice(0, 10); };
+      return {
+        schemaVersion: 1,
+        updatedAt: now,
+        timer: { running: false, startedAt: null, accumulatedMs: 0, projectId: "pr-1", note: "Workshop-Vorbereitung", billable: true },
+        projects: [
+          { id: "pr-1", name: "KI-Governance Leitfaden", client: "Südwest Energie GmbH", rate: 165, budgetHours: 24, defaultBillable: true, updatedAt: now },
+          { id: "pr-2", name: "BI-Dashboard Rollout", client: "RheinLogistik Nord", rate: 150, budgetHours: 16, defaultBillable: true, updatedAt: now },
+          { id: "pr-3", name: "Prozessautomatisierung", client: "Neckar Maschinenbau AG", rate: 175, budgetHours: 40, defaultBillable: true, updatedAt: now },
+          { id: "pr-4", name: "Interne Produktentwicklung", client: "Intern", rate: 0, budgetHours: 20, defaultBillable: false, updatedAt: now },
+        ],
+        entries: [
+          { id: "e-1", projectId: "pr-1", date: dStr(0), minutes: 240, note: "Anforderungsanalyse mit Fachbereich", billable: true, updatedAt: now },
+          { id: "e-2", projectId: "pr-2", date: dStr(0), minutes: 180, note: "Datenmodell & Kennzahlen-Definition", billable: true, updatedAt: now },
+          { id: "e-3", projectId: "pr-1", date: dStr(1), minutes: 300, note: "Prüfschema & Governance-Dokumentation", billable: true, updatedAt: now },
+          { id: "e-4", projectId: "pr-4", date: dStr(1), minutes: 120, note: "Interne Vorlagen-Pflege", billable: false, updatedAt: now },
+          { id: "e-5", projectId: "pr-2", date: dStr(2), minutes: 360, note: "Umsetzung interaktiver Diagramme", billable: true, updatedAt: now },
+          { id: "e-6", projectId: "pr-3", date: dStr(2), minutes: 150, note: "Kickoff-Abstimmung & Meilensteinplan", billable: true, updatedAt: now },
+          { id: "e-7", projectId: "pr-1", date: dStr(3), minutes: 390, note: "Review-Workshop & Finalisierung", billable: true, updatedAt: now },
+          { id: "e-8", projectId: "pr-2", date: dStr(3), minutes: 300, note: "Abnahme-Tests & Schulungsunterlagen", billable: true, updatedAt: now },
+          { id: "e-9", projectId: "pr-1", date: dStr(4), minutes: 330, note: "Abschlusspräsentation & Übergabe", billable: true, updatedAt: now },
+          { id: "e-10", projectId: "pr-2", date: dStr(4), minutes: 180, note: "Nachbetreuung & CSV-Schnittstelle", billable: true, updatedAt: now },
+        ]
+      };
+    }
+
+    let state = createSampleTracker();
+    let activeView = "timesheet";
+    let weekStart = mondayOf(new Date());
+    let saveTimer = null;
+
+    /* ===== Inline Web Worker Timer ===== */
+    let worker = null;
+    try {
+      const blob = new Blob(["setInterval(() => postMessage(Date.now()), 500);"], { type: "application/javascript" });
+      worker = new Worker(URL.createObjectURL(blob));
+      worker.onmessage = () => updateTimerDisplay();
+    } catch {
+      setInterval(() => updateTimerDisplay(), 500);
+    }
+
+    const bc = "BroadcastChannel" in window ? new BroadcastChannel("time-budget-tracker-sync") : null;
+    if (bc) {
+      bc.onmessage = (ev) => {
+        if (ev.data && ev.data.sender !== NODE_ID && ev.data.state && ev.data.state.updatedAt > state.updatedAt) {
+          state = ev.data.state; renderAll();
+        }
+      };
+    }
+
+    function markDirty() {
+      state.updatedAt = Date.now();
+      const pill = $("#saveStatus");
+      pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        await saveData(state);
+        pill.className = "pill ok"; pill.innerHTML = '<span class="dot"></span>Lokal gespeichert';
+        if (bc) bc.postMessage({ sender: NODE_ID, state });
+      }, 180);
+    }
+
+    function projectById(id) { return state.projects.find(p => p.id === id); }
+
+    function elapsedMs() {
+      const t = state.timer;
+      return (t.accumulatedMs || 0) + (t.running && t.startedAt ? (Date.now() - t.startedAt) : 0);
+    }
+    function updateTimerDisplay() {
+      const sec = Math.floor(elapsedMs() / 1000);
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      const clock = $("#timerDisplay");
+      clock.textContent = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+      clock.classList.toggle("running", !!state.timer.running);
+      $("#btnTimerToggle").textContent = state.timer.running ? "⏸ Pause" : "▶ Start";
+    }
+
+    /* ===== Render Timesheet ===== */
+    function renderWeekTable() {
+      const days = [];
+      const names = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(weekStart); d.setDate(weekStart.getDate() + i);
+        days.push({ iso: d.toISOString().slice(0, 10), label: names[i] + " " + String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + "." });
+      }
+      $("#weekLabel").textContent = days[0].label + " – " + days[6].label;
+
+      let html = "<thead><tr><th>Projekt</th>" + days.map(d => '<th class="num">' + d.label + "</th>").join("") + '<th class="num">Woche</th></tr></thead><tbody>';
+      const dayTotals = Array(7).fill(0);
+      state.projects.forEach(p => {
+        let rowSum = 0;
+        const cells = days.map((d, idx) => {
+          const mins = state.entries.filter(e => e.projectId === p.id && e.date === d.iso).reduce((a, e) => a + e.minutes, 0);
+          rowSum += mins; dayTotals[idx] += mins;
+          return '<td class="num">' + (mins ? (mins / 60).toFixed(2).replace(".", ",") : "—") + "</td>";
+        }).join("");
+        html += "<tr><td><strong>" + esc(p.name) + '</strong><div style="font-size:12px;color:var(--sub);">' + esc(p.client) + "</div></td>" + cells + '<td class="num"><strong>' + fmtH(rowSum) + "</strong></td></tr>";
+      });
+      const grand = dayTotals.reduce((a, b) => a + b, 0);
+      html += '<tr class="total-row"><td>Summe</td>' + dayTotals.map(m => '<td class="num">' + (m ? (m / 60).toFixed(2).replace(".", ",") : "0,00") + "</td>").join("") + '<td class="num">' + fmtH(grand) + "</td></tr></tbody>";
+      $("#weekTable").innerHTML = html;
+    }
+
+    function renderEntries() {
+      const sorted = [...state.entries].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
+      let html = '<thead><tr><th>Datum</th><th>Projekt</th><th>Tätigkeit</th><th>Status</th><th class="num">Dauer</th><th class="num">Umsatz</th><th></th></tr></thead><tbody>';
+      sorted.forEach(e => {
+        const p = projectById(e.projectId);
+        const rev = e.billable && p ? (e.minutes / 60) * p.rate : 0;
+        html += "<tr><td>" + esc(e.date) + "</td><td><strong>" + esc(p ? p.name : "-") + "</strong></td><td>" + esc(e.note) + "</td>" +
+          '<td><span class="pill ' + (e.billable ? "ok" : "") + '">' + (e.billable ? "Abrechenbar" : "Intern") + "</span></td>" +
+          '<td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (rev ? fmtEur.format(rev) : "—") + "</td>" +
+          '<td><button class="btn sm danger no-print" data-del-entry="' + e.id + '">×</button></td></tr>';
+      });
+      html += "</tbody>";
+      $("#entriesTable").innerHTML = html;
+      $$("[data-del-entry]").forEach(b => b.onclick = () => { state.entries = state.entries.filter(x => x.id !== b.dataset.delEntry); markDirty(); renderAll(); });
+    }
+
+    /* ===== Render Projects & Budget Burn ===== */
+    function renderProjects() {
+      const grid = $("#projectsGrid");
+      grid.innerHTML = "";
+      state.projects.forEach(p => {
+        const mins = state.entries.filter(e => e.projectId === p.id).reduce((a, e) => a + e.minutes, 0);
+        const usedH = mins / 60;
+        const pct = p.budgetHours > 0 ? (usedH / p.budgetHours) * 100 : 0;
+        const rev = state.entries.filter(e => e.projectId === p.id && e.billable).reduce((a, e) => a + (e.minutes / 60) * p.rate, 0);
+        let badgeCls = "pill ok", badgeTxt = "Im Budget", barColor = "#12624e";
+        if (pct >= 100) { badgeCls = "pill err"; badgeTxt = "Budget überschritten!"; barColor = "#ab2450"; }
+        else if (pct >= 80) { badgeCls = "pill warn"; badgeTxt = "Warnung ≥ 80 %"; barColor = "#b25e09"; }
+
+        const card = document.createElement("div");
+        card.className = "proj-card";
+        card.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">' +
+            '<div><strong>' + esc(p.name) + '</strong><div style="font-size:12.5px;color:var(--sub);">' + esc(p.client) + " · " + fmtEur.format(p.rate) + "/h</div></div>" +
+            '<span class="' + badgeCls + '">' + badgeTxt + "</span>" +
+          "</div>" +
+          '<div class="burn-track"><div class="burn-fill" style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + barColor + ';"></div></div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums;">' +
+            '<span><strong>' + usedH.toFixed(2).replace(".", ",") + " h</strong> von " + p.budgetHours + " h (" + Math.round(pct) + " %)</span>" +
+            '<span>Umsatz: <strong>' + fmtEur.format(rev) + "</strong></span>" +
+          "</div>" +
+          '<div style="margin-top:10px;display:flex;justify-content:flex-end;" class="no-print"><button class="btn sm" data-edit-proj="' + p.id + '">Bearbeiten</button></div>';
+        grid.appendChild(card);
+      });
+      $$("[data-edit-proj]").forEach(b => b.onclick = () => openProjectDialog(projectById(b.dataset.editProj)));
+    }
+
+    /* ===== Render Reports ===== */
+    let lastReportEntries = [];
+    function renderReports() {
+      const pSel = $("#repProject");
+      const curP = pSel.value || "all";
+      pSel.innerHTML = '<option value="all">Alle Projekte</option>' + state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
+      pSel.value = curP;
+
+      const from = $("#repFrom").value || "2000-01-01";
+      const to = $("#repTo").value || "2099-12-31";
+      const list = state.entries.filter(e => (curP === "all" || e.projectId === curP) && e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+      lastReportEntries = list;
+
+      const totMin = list.reduce((a, e) => a + e.minutes, 0);
+      const billMin = list.filter(e => e.billable).reduce((a, e) => a + e.minutes, 0);
+      const rev = list.reduce((a, e) => { const p = projectById(e.projectId); return a + (e.billable && p ? (e.minutes / 60) * p.rate : 0); }, 0);
+      const billPct = totMin ? Math.round((billMin / totMin) * 100) : 0;
+
+      $("#repKpis").innerHTML =
+        '<div class="kpi-card"><div class="kpi-label">Gesamtstunden</div><div class="kpi-val">' + fmtH(totMin) + '</div><div class="kpi-sub">' + list.length + ' Buchungen</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Abrechenbare Stunden</div><div class="kpi-val">' + fmtH(billMin) + '</div><div class="kpi-sub">' + billPct + ' % Quote</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Abrechenbarer Umsatz</div><div class="kpi-val">' + fmtEur.format(rev) + '</div><div class="kpi-sub">Nach Projekt-Stundensatz</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Aktive Projekte</div><div class="kpi-val">' + state.projects.length + '</div><div class="kpi-sub">Im Budget-Monitoring</div></div>';
+
+      const proj = curP === "all" ? null : projectById(curP);
+      $("#repHeading").textContent = proj ? ("Stundenzettel: " + proj.name + " (" + proj.client + ")") : "Gesamt-Leistungsnachweis / Stundenzettel";
+      $("#repSub").textContent = "Zeitraum: " + ($("#repFrom").value || "Anfang") + " bis " + ($("#repTo").value || "Heute");
+
+      let html = '<thead><tr><th>Datum</th><th>Projekt</th><th>Tätigkeit</th><th>Art</th><th class="num">Stunden</th><th class="num">Betrag</th></tr></thead><tbody>';
+      list.forEach(e => {
+        const p = projectById(e.projectId);
+        const r = e.billable && p ? (e.minutes / 60) * p.rate : 0;
+        html += "<tr><td>" + esc(e.date) + "</td><td>" + esc(p ? p.name : "-") + "</td><td>" + esc(e.note) + "</td><td>" + (e.billable ? "Abrechenbar" : "Intern") + '</td><td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (r ? fmtEur.format(r) : "—") + "</td></tr>";
+      });
+      html += '<tr class="total-row"><td colspan="4">Gesamtsumme</td><td class="num">' + fmtH(totMin) + '</td><td class="num">' + fmtEur.format(rev) + "</td></tr></tbody>";
+      $("#repTable").innerHTML = html;
+    }
+
+    function openProjectDialog(p = null) {
+      $("#projDlgTitle").textContent = p ? "Projekt bearbeiten" : "Neues Projekt";
+      $("#pId").value = p ? p.id : "";
+      $("#pName").value = p ? p.name : "";
+      $("#pClient").value = p ? p.client : "";
+      $("#pRate").value = p ? p.rate : 150;
+      $("#pBudget").value = p ? p.budgetHours : 20;
+      $("#pBillable").checked = p ? !!p.defaultBillable : true;
+      $("#btnDelProject").classList.toggle("hidden", !p);
+      $("#projectDialog").showModal();
+    }
+
+    function download(name, content, mime) {
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
+      const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function exportEntriesCsv(list, filename) {
+      const lines = ["Datum;Projekt;Kunde;Tätigkeit;Abrechenbar;Stunden;Umsatz_EUR", ...list.map(e => {
+        const p = projectById(e.projectId);
+        const h = (e.minutes / 60).toFixed(2).replace(".", ",");
+        const r = (e.billable && p ? (e.minutes / 60) * p.rate : 0).toFixed(2).replace(".", ",");
+        return [e.date, p ? p.name : "", p ? p.client : "", e.note.replace(/;/g, ","), e.billable ? "Ja" : "Nein", h, r].join(";");
+      })];
+      download(filename, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
+    }
+
+    /* ===== Render All & Events ===== */
+    function renderTimerSelect() {
+      const sel = $("#tmProject");
+      sel.innerHTML = state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
+      if (state.timer.projectId && state.projects.some(p => p.id === state.timer.projectId)) sel.value = state.timer.projectId;
+      $("#tmNote").value = state.timer.note || "";
+      $("#tmBillable").checked = !!state.timer.billable;
+      updateTimerDisplay();
+    }
+
+    function renderAll() {
+      renderTimerSelect();
+      renderWeekTable();
+      renderEntries();
+      renderProjects();
+      renderReports();
+    }
+
+    $$("nav.view-tabs button").forEach(btn => {
+      btn.onclick = () => {
+        activeView = btn.dataset.view;
+        $$("nav.view-tabs button").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+        ["timesheet", "projects", "reports"].forEach(v => $("#view-" + v).classList.toggle("hidden", v !== activeView));
+      };
+    });
+
+    $("#tmProject").onchange = (e) => { state.timer.projectId = e.target.value; markDirty(); };
+    $("#tmNote").oninput = (e) => { state.timer.note = e.target.value; markDirty(); };
+    $("#tmBillable").onchange = (e) => { state.timer.billable = e.target.checked; markDirty(); };
+
+    $("#btnTimerToggle").onclick = () => {
+      const t = state.timer;
+      if (t.running) {
+        t.accumulatedMs = elapsedMs();
+        t.running = false; t.startedAt = null;
+      } else {
+        t.running = true; t.startedAt = Date.now();
+      }
+      markDirty(); updateTimerDisplay();
+    };
+    $("#btnTimerSave").onclick = () => {
+      const ms = elapsedMs();
+      if (ms < 1000) return toast("Stoppuhr enthält noch keine Zeit.");
+      const mins = Math.max(15, Math.round(ms / 60000));
+      state.entries.push({
+        id: "e-" + uid().slice(0, 6),
+        projectId: $("#tmProject").value,
+        date: new Date().toISOString().slice(0, 10),
+        minutes: mins,
+        note: $("#tmNote").value.trim() || "Erfasste Arbeitszeit",
+        billable: $("#tmBillable").checked,
+        updatedAt: Date.now()
+      });
+      state.timer = { ...state.timer, running: false, startedAt: null, accumulatedMs: 0, note: "" };
+      markDirty(); renderAll(); toast(fmtH(mins) + " gebucht!");
+    };
+    $("#btnTimerReset").onclick = () => {
+      state.timer = { ...state.timer, running: false, startedAt: null, accumulatedMs: 0 };
+      markDirty(); updateTimerDisplay();
+    };
+
+    $("#btnPrevWeek").onclick = () => { weekStart.setDate(weekStart.getDate() - 7); renderWeekTable(); };
+    $("#btnNextWeek").onclick = () => { weekStart.setDate(weekStart.getDate() + 7); renderWeekTable(); };
+    $("#btnThisWeek").onclick = () => { weekStart = mondayOf(new Date()); renderWeekTable(); };
+
+    $("#btnManualEntry").onclick = () => {
+      $("#eProject").innerHTML = state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name) + "</option>").join("");
+      $("#eDate").value = new Date().toISOString().slice(0, 10);
+      $("#eHours").value = "1.5"; $("#eNote").value = ""; $("#eBillable").checked = true;
+      $("#entryDialog").showModal();
+    };
+    $("#entryForm").onsubmit = (e) => {
+      e.preventDefault();
+      state.entries.push({ id: "e-" + uid().slice(0, 6), projectId: $("#eProject").value, date: $("#eDate").value, minutes: Math.round(Number($("#eHours").value) * 60), note: $("#eNote").value.trim(), billable: $("#eBillable").checked, updatedAt: Date.now() });
+      markDirty(); renderAll(); $("#entryDialog").close(); toast("Zeiteintrag gespeichert.");
+    };
+
+    $("#btnNewProject").onclick = () => openProjectDialog(null);
+    $("#projectForm").onsubmit = (e) => {
+      e.preventDefault();
+      const id = $("#pId").value || "pr-" + uid().slice(0, 6);
+      const item = { id, name: $("#pName").value.trim(), client: $("#pClient").value.trim(), rate: Number($("#pRate").value || 0), budgetHours: Number($("#pBudget").value || 10), defaultBillable: $("#pBillable").checked, updatedAt: Date.now() };
+      const idx = state.projects.findIndex(p => p.id === id);
+      if (idx >= 0) state.projects[idx] = item; else state.projects.push(item);
+      markDirty(); renderAll(); $("#projectDialog").close();
+    };
+    $("#btnDelProject").onclick = () => { state.projects = state.projects.filter(p => p.id !== $("#pId").value); markDirty(); renderAll(); $("#projectDialog").close(); };
+
+    ["#repProject", "#repFrom", "#repTo"].forEach(s => $(s).onchange = renderReports);
+    $("#btnRepCsv").onclick = () => exportEntriesCsv(lastReportEntries, "stundenzettel.csv");
+    $("#btnRepPrint").onclick = () => window.print();
+    $("#btnPrint").onclick = () => {
+      $$("nav.view-tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === "reports")));
+      ["timesheet", "projects", "reports"].forEach(v => $("#view-" + v).classList.toggle("hidden", v !== "reports"));
+      setTimeout(() => window.print(), 100);
+    };
+
+    $("#btnData").onclick = () => $("#dataDialog").showModal();
+    $$("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+    $("#btnExpAllCsv").onclick = () => exportEntriesCsv(state.entries, "zeiterfassung-alle.csv");
+    $("#btnExpJson").onclick = () => download("time-budget-tracker.json", JSON.stringify(state, null, 2), "application/json");
+    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.entries)) throw new Error("Ungültig"); state = p; markDirty(); renderAll(); toast("Backup geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
+    $("#fileJsonMerge").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const p = JSON.parse(await f.text());
+        let n = 0;
+        [[state.projects, p.projects], [state.entries, p.entries]].forEach(([loc, inc]) => {
+          (inc || []).forEach(it => { const ex = loc.find(x => x.id === it.id); if (!ex) { loc.push(it); n++; } else if ((it.updatedAt || 0) > (ex.updatedAt || 0)) { Object.assign(ex, it); n++; } });
+        });
+        markDirty(); renderAll(); toast(n + " Einträge zusammengeführt."); $("#dataDialog").close();
+      } catch (err) { toast("Fehler: " + err.message); }
+      e.target.value = "";
+    };
+    $("#btnResetSample").onclick = () => { state = createSampleTracker(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
+
+    (async () => {
+      const saved = await loadData();
+      if (saved && Array.isArray(saved.entries)) state = saved;
+      $("#repFrom").value = isoDayOffset(-30);
+      $("#repTo").value = isoDayOffset(7);
+      renderAll();
+    })();
+  
+  /* ===== Progressive WebMCP Adapter (W3C toolManager + Chrome modelContext) ===== */
+  (function registerWebMcpTools() {
+    const tools = [
+      {
+        name: "get_budget_status",
+        title: "Projektbudget-Status abrufen",
+        description: "Berechnet gebuchte Stunden und Budget-Auslastung je Projekt.",
+        inputSchema: { type: "object", properties: {} },
+        annotations: { readOnlyHint: true, consequentialHint: false },
+        execute: async () => {
+          const entries = (state && state.entries) || [];
+          const projects = (state && state.projects) || [];
+          return {
+            projects: projects.map(p => {
+              const mins = entries.filter(e => e.projectId === p.id).reduce((s, e) => s + (Number(e.minutes) || 0), 0);
+              const hours = Math.round((mins / 60) * 100) / 100;
+              const pct = p.budgetHours ? Math.round((hours / p.budgetHours) * 1000) / 10 : 0;
+              return { id: p.id, name: p.name, client: p.client, hoursLogged: hours, budgetHours: p.budgetHours, utilizationPct: pct };
+            })
+          };
+        }
+      },
+      {
+        name: "list_time_entries",
+        title: "Zeiteinträge auflisten",
+        description: "Listet erfasste Zeiteinträge (optional nach Projekt-ID gefiltert).",
+        inputSchema: { type: "object", properties: { projectId: { type: "string" } } },
+        annotations: { readOnlyHint: true, consequentialHint: false },
+        execute: async (args = {}) => {
+          const list = ((state && state.entries) || []).filter(e => !args.projectId || e.projectId === args.projectId);
+          return { count: list.length, entries: list.map(e => ({ id: e.id, projectId: e.projectId, date: e.date, minutes: e.minutes, billable: e.billable, note: e.note })) };
+        }
+      }
+    ];
+    try {
+      Object.defineProperty(window, "__WEBMCP_TOOLS__", {
+        value: Object.freeze(tools.map(t => Object.freeze({
+          app: "time-budget-tracker",
+          name: t.name,
+          title: t.title,
+          description: t.description,
+          inputSchema: t.inputSchema,
+          annotations: t.annotations
+        }))),
+        writable: false,
+        configurable: true
+      });
+    } catch (_) {}
+    for (const t of tools) {
+      try {
+        if (typeof window !== "undefined" && window.toolManager && typeof window.toolManager.registerTool === "function") {
+          window.toolManager.registerTool({
+            name: t.name,
+            naturalLanguageProperties: {
+              title: t.title,
+              description: t.description,
+              inputSchema: t.inputSchema,
+              annotations: t.annotations
+            },
+            execute: t.execute
+          });
+        }
+      } catch (_) {}
+      try {
+        if (typeof document !== "undefined" && document.modelContext && typeof document.modelContext.registerTool === "function") {
+          document.modelContext.registerTool({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+            annotations: t.annotations,
+            execute: t.execute
+          });
+        }
+      } catch (_) {}
+    }
+  })();
+
+})();
+  </script>
+</body>
+</html>
