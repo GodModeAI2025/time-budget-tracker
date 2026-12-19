@@ -210,7 +210,13 @@
   .proj-grid>*{min-width:0}
   .form-grid{grid-template-columns:minmax(0,1fr)}
 }
-</style>
+
+    button:disabled{cursor:not-allowed}
+    dialog [role=status].dialog-notice{display:block;position:sticky;top:0;z-index:5;overflow-wrap:anywhere;padding:10px 14px;background:#302651;color:#fff}
+    summary{cursor:pointer;min-height:44px;padding-block:10px}
+    @media(pointer:coarse),(max-width:620px){button:not([data-fid]){min-height:44px}}
+.pill.warn{background:#ffedc9!important;color:#684300!important}
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -264,7 +270,7 @@
             <button id="btnNextWeek" class="btn sm">Nächste →</button>
           </div>
         </div>
-        <div style="overflow:auto;">
+        <div style="overflow:auto;" tabindex="0" role="region" aria-label="Wochenstunden">
           <table id="weekTable" class="data-table"></table>
         </div>
       </div>
@@ -285,7 +291,7 @@
       <div class="toolbar-row">
         <div>
           <strong style="font-size:16px;">Projektbudgets &amp; Ampel-Überwachung</strong>
-          <span style="font-size:13px;color:var(--sub);margin-left:8px;">Grün &lt; 80 % · Warnung 80–99 % · Überschritten ≥ 100 %</span>
+          <span style="font-size:13px;color:var(--sub);margin-left:8px;">Grün unter 80 % · Warnung ab 80 % · Erreicht bei 100 % · Überschritten über 100 %</span>
         </div>
         <button id="btnNewProject" class="btn primary no-print">+ Neues Projekt</button>
       </div>
@@ -298,10 +304,10 @@
       <div class="card">
         <div class="toolbar-row no-print">
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            <select id="repProject" class="timer-input"></select>
-            <input id="repFrom" type="date" class="timer-input">
+            <select id="repProject" aria-label="Projekt für den Bericht" class="timer-input"></select>
+            <input id="repFrom" aria-label="Berichtszeitraum ab" type="date" class="timer-input">
             <span>bis</span>
-            <input id="repTo" type="date" class="timer-input">
+            <input id="repTo" aria-label="Berichtszeitraum bis" type="date" class="timer-input">
           </div>
           <div style="display:flex;gap:8px;">
             <button id="btnRepCsv" class="btn primary">Stundenzettel als CSV</button>
@@ -377,8 +383,8 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button id="btnExpAllCsv" class="btn primary sm">Alle Zeiteinträge als CSV</button>
         <button id="btnExpJson" class="btn sm">JSON-Backup speichern</button>
-        <label class="btn sm">JSON ersetzen<input id="fileJsonReplace" type="file" accept=".json" hidden></label>
-        <label class="btn sm">JSON zusammenführen (Merge)<input id="fileJsonMerge" type="file" accept=".json" hidden></label>
+        <button type="button" class="btn sm" data-file="fileJsonReplace">JSON ersetzen</button><input id="fileJsonReplace" type="file" accept=".json" hidden>
+        <button type="button" class="btn sm" data-file="fileJsonMerge">JSON zusammenführen</button><input id="fileJsonMerge" type="file" accept=".json" hidden>
       </div>
       <button id="btnResetSample" class="btn danger sm">Beispieldaten wiederherstellen</button>
     </div>
@@ -400,7 +406,16 @@
     const fmtH = (min) => (min / 60).toFixed(2).replace(".", ",") + " h";
 
     let toastTimer = null;
-    function toast(msg) { const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600); }
+    function toast(msg) {
+      const dialog=document.querySelector("dialog[open]");
+      if(dialog){
+        let box=dialog.querySelector(".dialog-notice");
+        if(!box){
+          box=document.createElement("div");box.className="dialog-notice";box.setAttribute("role","status");dialog.prepend(box)
+        }
+        box.textContent=msg;clearTimeout(box._timer);box._timer=setTimeout(()=>box.remove(),4500)
+      }
+ const el = $("#toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600); }
 
     const DB_NAME = "time-budget-tracker-db", STORE = "tracker", LS_KEY = "time-budget-tracker-v1";
     function openDb() {
@@ -682,10 +697,10 @@
           "</div>" +
           '<div class="burn-track"><div class="burn-fill" style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + barColor + ';"></div></div>' +
           '<div style="display:flex;justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums;">' +
-            '<span><strong>' + usedH.toFixed(2).replace(".", ",") + " h</strong> von " + p.budgetHours + " h (" + Math.round(pct) + " %)</span>" +
+            '<span><strong>' + usedH.toFixed(2).replace(".", ",") + " h</strong> von " + p.budgetHours + " h (" + pct.toLocaleString("de-DE",{maximumFractionDigits:2}) + " %)</span>" +
             '<span>Umsatz: <strong>' + fmtEur.format(rev) + "</strong></span>" +
           "</div>" +
-          '<div style="margin-top:10px;display:flex;justify-content:flex-end;" class="no-print"><button class="btn sm" data-edit-proj="' + esc(p.id) + '">Bearbeiten</button></div>';
+          '<div style="margin-top:10px;display:flex;justify-content:flex-end;" class="no-print"><button class="btn sm" aria-label="Projekt bearbeiten · '+esc(p.name)+'" data-edit-proj="' + esc(p.id) + '">Bearbeiten</button></div>';
         grid.appendChild(card);
       });
       $$("[data-edit-proj]").forEach(b => b.onclick = () => openProjectDialog(projectById(b.dataset.editProj)));
@@ -912,8 +927,8 @@
         const registered=typeof window.toolManager?.registerTool==='function'
           ? window.toolManager.registerTool({name,naturalLanguageProperties:{...props,title:description},execute})
           : document.modelContext?.registerTool?.({name,...props,execute});
-        Promise.resolve(registered).catch(()=>console.warn('Werkzeug nicht verfügbar',name))
-      } catch {console.warn('Werkzeug nicht verfügbar',name)}
+        Promise.resolve(registered).catch(()=>toast("Browser-Werkzeug nicht verfügbar · "+name))
+      } catch {toast("Browser-Werkzeug nicht verfügbar · "+name)}
     };
     register('get_budget_status','Projekte und Zeitbuchungen zählen',async(input={})=>{return {projects:state.projects.length,entries:state.entries.length}});
   })();
@@ -930,6 +945,18 @@
         else if(!el.hasAttribute('tabindex')){el.tabIndex=0;el.dataset.keyClick='';}
       }
     };
+    for(const b of document.querySelectorAll("button[data-file]")){
+      const field=document.getElementById(b.dataset.file);
+      b.onclick=()=>{field.value="";field.click()};
+      field.addEventListener("cancel",()=>b.focus())
+    }
+    const hint=e=>{
+      const b=e.target.closest?.("button[aria-label]:not([title])");
+      if(b&&b.innerText.trim().length<4)b.title=b.getAttribute("aria-label")
+    };
+    document.addEventListener("focusin",hint);
+    document.addEventListener("pointerover",hint);
+    document.addEventListener("close",e=>e.target.querySelector?.(".dialog-notice")?.remove(),true);
     prepare(document);
     new MutationObserver(rs=>{if(rs.some(r=>[...r.addedNodes].some(n=>n.nodeType===1)))prepare(document)}).observe(document.body,{subtree:true,childList:true});
     document.addEventListener('keydown',e=>{
