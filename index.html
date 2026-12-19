@@ -411,20 +411,58 @@
         req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error);
       });
     }
-    async function saveData(data) {
-      try {
-        const db = await openDb();
-        await new Promise((res, rej) => { const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).put({ key: "current", data }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-      } catch { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {} }
+    let writeFailed=false;
+    function writeResult(ok){
+      writeFailed=!ok;
+      let el=document.getElementById("writeProblem");
+      if(ok){el?.remove();return true}
+      const status=document.getElementById("saveStatus");
+      if(status){status.className="pill";status.textContent="Nicht gespeichert"}
+      if(!el){
+        el=document.createElement("div");el.id="writeProblem";el.setAttribute("role","alert");
+        el.style.cssText="padding:10px 16px;background:#711c3b;color:white;overflow-wrap:anywhere";
+        el.textContent="Speichern fehlgeschlagen. Diesen Tab offen lassen und die Daten vor dem Schließen sichern.";
+        document.body.prepend(el)
+      }
+      return false
     }
-    async function loadData() {
-      try {
-        const db = await openDb();
-        const r = await new Promise((res, rej) => { const tx = db.transaction(STORE, "readonly"); const q = tx.objectStore(STORE).get("current"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-        if (r && r.data) return r.data;
-      } catch {}
-      try { const raw = localStorage.getItem(LS_KEY); if (raw) return JSON.parse(raw); } catch {}
-      return null;
+    window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
+    async function saveData(data){
+      const backup=LS_KEY,recovery=backup+":recovery";
+      let db,old;
+      try{old=localStorage.getItem(recovery)}catch{}
+      try{
+        db=await openDb();
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction(STORE,"readwrite");
+          tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
+          tx.objectStore(STORE).put({key:"current",data})
+        });
+        try{if(old&&localStorage.getItem(recovery)===old)localStorage.removeItem(recovery)}catch{}
+        return writeResult(true)
+      }catch{
+        try{
+          localStorage.setItem(recovery,JSON.stringify(data));
+          return writeResult(true)
+        }catch{return writeResult(false)}
+      }finally{db?.close()}
+    }
+    async function loadData(){
+      const backup=LS_KEY;
+      try{
+        const pending=localStorage.getItem(backup+":recovery");
+        if(pending!==null)return JSON.parse(pending)
+      }catch{}
+      let db;
+      try{
+        db=await openDb();
+        const value=await new Promise((resolve,reject)=>{
+          const r=db.transaction(STORE,"readonly").objectStore(STORE).get("current");
+          r.onsuccess=()=>resolve(r.result?.data);r.onerror=()=>reject(r.error)
+        });
+        if(value!=null)return value
+      }catch{}finally{db?.close()}
+      try{return JSON.parse(localStorage.getItem(backup))}catch{return null}
     }
 
     function day(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
@@ -522,7 +560,7 @@
       pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        await saveData(state);
+        if(!await saveData(state))return;
         pill.className = "pill ok"; pill.innerHTML = '<span class="dot"></span>Lokal gespeichert';
         if (bc) bc.postMessage({ sender: NODE_ID, state });
       }, 180);
@@ -733,7 +771,7 @@
           }
         }
         clearTimeout(saveTimer);state.updatedAt=Math.max(now,state.updatedAt+1);
-        await saveData(state);bc?.postMessage({sender:NODE_ID,state});renderAll()
+        if(!await saveData(state)){renderAll();return}bc?.postMessage({sender:NODE_ID,state});renderAll()
       };
       try{if(navigator.locks)await navigator.locks.request(DB_NAME,run);else await run()}catch(e){toast("Zeit nicht gespeichert. "+e.message)}
     };
@@ -794,7 +832,7 @@
       } catch (err) { toast("Fehler: " + err.message); }
       e.target.value = "";
     };
-    $("#btnResetSample").onclick = () => { state = createSampleTracker(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
+    $("#btnResetSample").onclick = () => { if(!confirm("Zeiten und Timer durch Beispiele ersetzen?"))return;state = createSampleTracker(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
 
     (async () => {
       const saved = await loadData();
