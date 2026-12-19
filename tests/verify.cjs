@@ -98,6 +98,14 @@ async function main(engine){
  await p.reload();await p.waitForFunction(()=>testApi.state.timer.running)
  assert.equal(await p.evaluate(()=>!!testApi.worker),true)
  await click('#btnTimerToggle');await q.waitForFunction(()=>!testApi.state.timer.running)
+ for(const tab of [q,p])assert.match(await tab.innerText('#btnTimerToggle'),/Fortsetzen/)
+ const paused=await q.evaluate(()=>testApi.state.timer.accumulatedMs)
+ await q.reload();await q.waitForFunction(()=>document.querySelector('#btnTimerToggle').innerText.includes('Fortsetzen'))
+ assert.equal(await q.evaluate(()=>testApi.state.timer.accumulatedMs),paused)
+ await q.click('#btnTimerToggle');await p.waitForFunction(()=>testApi.state.timer.running)
+ await p.waitForTimeout(200);await click('#btnTimerToggle');await q.waitForFunction(()=>!testApi.state.timer.running)
+ assert.ok(await q.evaluate(()=>testApi.state.timer.accumulatedMs)>paused)
+ assert.match(await q.innerText('#btnTimerSave'),/Stoppen und buchen/)
  const times=await p.evaluate(async()=>{
    const {split,state,timerAction}=testApi, t=state.timer
    t.running=false;t.parts=split(+new Date(2026,11,20,23,50),+new Date(2026,11,21,0,20))
@@ -107,6 +115,23 @@ async function main(engine){
  })
  assert.deepEqual(times,[[['2026-12-20',10],['2026-12-21',20]],60,1800000])
  await p.reload();await p.waitForFunction(()=>testApi.state.entries.at(-1).minutes===20)
+ const left=await page(),right=await page('',left.context())
+ for(const [t,name] of [[left,'Team A'],[right,'Team B']]){
+   await t.click('[data-view=projects]');await t.click('#btnNewProject')
+   await t.fill('#pName',name);await t.fill('#pClient','Test')
+ }
+ await Promise.all([left,right].map(t=>t.click('#projectForm [type=submit]')))
+ for(const t of [left,right]){
+   await t.waitForFunction(()=>testApi.state.projects.length===6)
+   await t.reload();await t.waitForFunction(()=>testApi.state.projects.length===6)
+   await t.click('#btnManualEntry');await t.fill('#eNote',t===left?'A':'B')
+ }
+ await Promise.all([left,right].map(t=>t.click('#entryForm [type=submit]')))
+ for(const t of [left,right]){
+   await t.waitForFunction(()=>testApi.state.entries.length===12)
+   await t.reload();await t.waitForFunction(()=>testApi.state.entries.length===12)
+ }
+ await left.context().close()
  const a=await page(),b=await page('',a.context())
  const exportJson=async source=>{
    const promise=source.waitForEvent('download')

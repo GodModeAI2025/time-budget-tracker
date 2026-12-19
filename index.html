@@ -230,7 +230,7 @@
     </div>
 
     <nav class="view-tabs" role="tablist" aria-label="Bereich">
-      <button role="tab" aria-selected="true" data-view="timesheet">Timer &amp; Timesheet</button>
+      <button role="tab" aria-selected="true" data-view="timesheet">Timer und Zeiterfassung</button>
       <button role="tab" aria-selected="false" data-view="projects">Projekte &amp; Budgets</button>
       <button role="tab" aria-selected="false" data-view="reports">Auswertung &amp; Stundenzettel</button>
     </nav>
@@ -252,7 +252,7 @@
         <input id="tmBillable" type="checkbox" checked style="width:17px;height:17px;accent-color:var(--brand);"> Abrechenbar
       </label>
       <button id="btnTimerToggle" class="btn primary">▶ Start</button>
-      <button id="btnTimerSave" class="btn teal">✓ Stop &amp; Buchen</button>
+      <button id="btnTimerSave" class="btn teal">Stoppen und buchen</button>
       <button id="btnTimerReset" class="btn sm danger">Zurücksetzen</button>
     </section>
 
@@ -442,7 +442,62 @@
       return false
     }
     window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    function projectFields(base,local,latest){
+      const combined=structuredClone(latest);
+      for(const field of ["name","client","rate","budgetHours","defaultBillable","recovered"]){
+        if(same(base[field],local[field]))continue;
+        if(!same(base[field],latest[field])&&!same(local[field],latest[field])){
+          const label={name:"Projektname",client:"Kunde",rate:"Stundensatz",budgetHours:"Budget",defaultBillable:"Abrechenbar"}[field]||"Angabe";
+          if(!confirm(label+" wurde parallel geändert. Eigene Eingabe „"+local[field]+"“ anstelle von „"+latest[field]+"“ übernehmen? Abbrechen behält die gespeicherte Angabe."))continue
+        }
+        combined[field]=local[field]
+      }
+      combined.updatedAt=Math.max(latest.updatedAt||0,local.updatedAt||0)+1;
+      return combined
+    }
+    function reconcile(base,local,latest){
+      if(!latest||same(latest,base))return local;
+      const result=recoverProjects(structuredClone(latest));
+      for(const category of ["projects","entries"]){
+        const rows=result[category],byId=(source,id)=>source[category].find(x=>x.id===id);
+        for(const row of local[category]){
+          const prior=byId(base,row.id);
+          if(same(prior,row))continue;
+          const current=byId(result,row.id);
+          if(!current){
+            if(prior)throw Error("Eintrag wurde im anderen Tab gelöscht");
+            rows.push(row)
+          }else if(category==="projects"&&prior)Object.assign(current,projectFields(prior,row,current));
+          else if(prior&&same(prior,current))Object.assign(current,row)
+        }
+        for(const prior of base[category]){
+          if(byId(local,prior.id))continue;
+          const current=byId(result,prior.id);
+          if(!current)continue;
+          if(!same(current,prior))throw Error("Eintrag wurde inzwischen geändert");
+          rows.splice(rows.indexOf(current),1)
+        }
+      }
+      if(!same(local.timer,base.timer)){
+        if(!same(latest.timer,base.timer)){
+          for(const k of Object.keys(local.timer)){
+            if(same(local.timer[k],base.timer[k]))continue;
+            if(!["note","billable"].includes(k)||!same(base.timer[k],latest.timer[k]))throw Error("Timer bereits im anderen Tab geändert");
+            result.timer[k]=local.timer[k]
+          }
+        }else result.timer=local.timer
+      }
+      const ids=new Set(result.projects.map(x=>x.id));
+      if(result.entries.some(e=>!ids.has(e.projectId))||result.timer.projectId&&!ids.has(result.timer.projectId))throw Error("Projekt ist belegt oder nicht mehr verfügbar");
+      result.updatedAt=Math.max(latest.updatedAt||0,local.updatedAt)+1;
+      return result
+    }
+    let replacing=false,saving=0,dirty=false;
     async function saveData(data){
+      const local=structuredClone(data),base=stored,replace=replacing;
+      saving++;replacing=false;
+      let output=local,conflict,errorText;
       const backup=LS_KEY,recovery=backup+":recovery";
       let db,old;
       try{old=localStorage.getItem(recovery)}catch{}
@@ -451,16 +506,33 @@
         await new Promise((resolve,reject)=>{
           const tx=db.transaction(STORE,"readwrite");
           tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
-          tx.objectStore(STORE).put({key:"current",data})
+          const store=tx.objectStore(STORE);
+          store.get("current").onsuccess=e=>{
+            const latest=old?JSON.parse(old):e.target.result?.data;
+            try{
+              output=replace?local:reconcile(base,local,latest);
+              store.put({key:"current",data:output})
+            }catch(err){conflict=latest;errorText=err.message;tx.abort()}
+          }
         });
         try{if(old&&localStorage.getItem(recovery)===old)localStorage.removeItem(recovery)}catch{}
-        return writeResult(true)
       }catch{
+        if(conflict){
+          state=recoverProjects(conflict);stored=structuredClone(state);dirty=false;renderAll();
+          toast(errorText+". Nicht übernommen. Bitte aktuellen Stand prüfen.");return false
+        }
         try{
-          localStorage.setItem(recovery,JSON.stringify(data));
-          return writeResult(true)
+          const fallback=localStorage.getItem(recovery);
+          output=replace?local:reconcile(base,local,fallback?JSON.parse(fallback):null);
+          localStorage.setItem(recovery,JSON.stringify(output))
         }catch{return writeResult(false)}
-      }finally{db?.close()}
+      }finally{db?.close();saving--}
+      stored=structuredClone(output);
+      if(state.updatedAt===local.updatedAt){
+        dirty=false;
+        if(!same(output,local)){Object.assign(state,output);renderAll()}
+      }
+      return writeResult(true)
     }
     async function loadData(){
       const backup=LS_KEY;
@@ -539,7 +611,7 @@
       };
     }
 
-    let state = createSampleTracker();
+    let state = recoverProjects(createSampleTracker()),stored=structuredClone(state);
     let activeView = "timesheet";
     let weekStart = mondayOf(new Date());
     let saveTimer = null;
@@ -557,8 +629,8 @@
     const bc = "BroadcastChannel" in window ? new BroadcastChannel("time-budget-tracker-sync") : null;
     if (bc) {
       bc.onmessage = (ev) => {
-        if (ev.data && ev.data.sender !== NODE_ID && ev.data.state && ev.data.state.updatedAt > state.updatedAt) {
-          clearTimeout(saveTimer);state = ev.data.state; renderAll();
+        if (!dirty&&!saving&&ev.data && ev.data.sender !== NODE_ID && ev.data.state && ev.data.state.updatedAt > state.updatedAt) {
+          clearTimeout(saveTimer);state = ev.data.state;stored=structuredClone(state); renderAll();
         }
       };
     }
@@ -567,9 +639,10 @@
     if(location.protocol==="file:")setInterval(async()=>{
       if(document.hidden)return;
       const saved=await loadData();
-      if(saved&&saved.updatedAt>state.updatedAt){state=saved;renderAll()}
+      if(!dirty&&!saving&&saved&&saved.updatedAt>state.updatedAt){state=saved;stored=structuredClone(state);renderAll()}
     },1200);
-    function markDirty() {
+    function markDirty(replace=false) {
+      dirty=true;replacing||=replace;
       state.updatedAt = Math.max(Date.now(),state.updatedAt+1);
       const pill = $("#saveStatus");
       pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
@@ -630,7 +703,7 @@
       const clock = $("#timerDisplay");
       clock.textContent = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
       clock.classList.toggle("running", !!state.timer.running);
-      $("#btnTimerToggle").textContent = state.timer.running ? "⏸ Pause" : "▶ Start";
+      $("#btnTimerToggle").textContent = state.timer.running ? "⏸ Pause" : state.timer.accumulatedMs>0?"▶ Fortsetzen":"▶ Start";
     }
 
     /* ===== Render Timesheet ===== */
@@ -744,7 +817,9 @@
       $("#repTable").innerHTML = html;
     }
 
+    let projectBase;
     function openProjectDialog(p = null) {
+      projectBase=structuredClone(p);
       $("#projDlgTitle").textContent = p ? "Projekt bearbeiten" : "Neues Projekt";
       $("#pId").value = p ? p.id : "";
       $("#pName").value = p ? p.name : "";
@@ -810,7 +885,7 @@
       const expected=state.timer.startedAt;
       const run=async()=>{
         const saved=await loadData();
-        if(saved&&saved.updatedAt>=state.updatedAt&&saved.timer.startedAt!==expected){state=saved;renderAll();toast("Timer wurde im anderen Tab geändert");return}
+        if(saved&&saved.timer.startedAt!==expected){state=saved;stored=structuredClone(state);dirty=false;renderAll();toast("Timer wurde im anderen Tab geändert");return}
         const t=state.timer,now=Date.now();
         if(action!=="reset"&&!projectById(t.projectId))return toast("Bitte zuerst ein Projekt anlegen und auswählen.");
         if(action==="reset"){
@@ -861,7 +936,11 @@
       const id = $("#pId").value || "pr-" + uid().slice(0, 6);
       const item = { id, name: $("#pName").value.trim(), client: $("#pClient").value.trim(), rate: Number($("#pRate").value || 0), budgetHours: Number($("#pBudget").value || 10), defaultBillable: $("#pBillable").checked, updatedAt: Date.now() };
       const idx = state.projects.findIndex(p => p.id === id);
-      if (idx >= 0) state.projects[idx] = item; else state.projects.push(item);
+      if(idx<0&&projectBase){
+        if(!confirm("Projekt wurde gelöscht. Eingaben als neues Projekt anlegen?"))return;
+        item.id="pr-"+uid()
+      }
+      if (idx >= 0) state.projects[idx] = projectFields(projectBase,item,state.projects[idx]); else state.projects.push(item);
       recoverProjects(state);markDirty(); renderAll(); $("#projectDialog").close();toast("Projekt gespeichert.");
     };
     $("#btnDelProject").onclick = () => {
@@ -887,7 +966,7 @@
     $$("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
     $("#btnExpAllCsv").onclick = () => exportEntriesCsv(state.entries, "zeiterfassung-alle.csv");
     $("#btnExpJson").onclick = () => download("time-budget-tracker.json", JSON.stringify(state, null, 2), "application/json");
-    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!validBackup(p)) throw new Error("Ungültig"); if(!confirm("Zeitdaten einschließlich Timer ersetzen?"))return;state = recoverProjects(p); markDirty(); renderAll(); toast("Backup geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
+    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!validBackup(p)) throw new Error("Ungültig"); if(!confirm("Zeitdaten einschließlich Timer ersetzen?"))return;state = recoverProjects(p); markDirty(true); renderAll(); toast("Backup geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
     $("#fileJsonMerge").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {
@@ -902,11 +981,12 @@
       } catch (err) { toast("Fehler: " + err.message); }
       e.target.value = "";
     };
-    $("#btnResetSample").onclick = () => { if(!confirm("Zeiten und Timer durch Beispiele ersetzen?"))return;state = createSampleTracker(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
+    $("#btnResetSample").onclick = () => { if(!confirm("Zeiten und Timer durch Beispiele ersetzen?"))return;state = recoverProjects(createSampleTracker()); markDirty(true); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
 
     (async () => {
       const saved = await loadData();
-      if (saved && Array.isArray(saved.entries)) state = recoverProjects(saved);
+      if (saved && Array.isArray(saved.entries))state=recoverProjects(saved);
+      stored=structuredClone(state);
       $("#repFrom").value = isoDayOffset(-30);
       $("#repTo").value = isoDayOffset(7);
       renderAll();
