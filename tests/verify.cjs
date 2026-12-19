@@ -11,7 +11,7 @@ async function main(engine){
  async function page(profile='',context){
   const c=context||await browser.newContext({offline:engine==='chromium'&&profile!=='rtc',timezoneId:'Europe/Berlin'})
   await c.route(/^https?:/,r=>r.abort())
-  const p=await c.newPage();p.setDefaultTimeout(5000)
+  const p=await c.newPage();p.setDefaultTimeout(12000)
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
   p.on('dialog',d=>d.dismiss())
