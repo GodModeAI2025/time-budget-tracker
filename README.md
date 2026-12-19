@@ -6,6 +6,8 @@ Die Stoppuhr erfasst absolute Zeitintervalle, Pausen und Tagesgrenzen. Abrechnun
 
 Die Warnung beginnt bei 80 Prozent. Bei 100 Prozent ist das Budget erreicht. Erst darüber gilt es als überschritten. Projekte mit Buchungen oder laufender Zeit sind gegen Löschen geschützt. Historische Buchungen behalten ihren Stundensatz. Unbekannte Daten vor der Abrechnung nachtragen. Die Bedienung mit Tastatur und kleinen Bildschirmen wird durch angepasste Beschriftungen und Rückmeldungen unterstützt.
 
+Die Berichtstabelle und die Liste der Buchungen sind als eigene Bereiche benannt und per Tastatur erreichbar.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.

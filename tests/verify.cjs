@@ -140,6 +140,8 @@ async function main(engine){
  await orphan.click('[data-view=projects]');await orphan.click('[data-edit-proj="pr-1"]')
  await orphan.fill('#pName','Archiv');await orphan.fill('#pRate','105');await orphan.click('#projectForm [type=submit]')
  await orphan.click('[data-view=reports]');await orphan.selectOption('#repProject','pr-1')
+ await orphan.getByRole('region',{name:/Stundenzettel, horizontal/}).focus()
+ assert.ok(await orphan.evaluate(()=>document.activeElement.contains(document.querySelector('#repTable'))))
  await orphan.emulateMedia({media:'print'})
  assert.match(await orphan.textContent('#repTable'),/Archiv/)
  assert.equal(await orphan.locator('#repTable tbody tr').count(),5)
