@@ -50,6 +50,11 @@ async function main(engine){
   await t.context().close()
  }
  await p.emulateMedia({colorScheme:'light'})
+ await p.setViewportSize({width:320,height:840})
+ await click('[data-view=projects]')
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ await click('[data-view=timesheet]')
+ await p.setViewportSize({width:1280,height:840})
  const q=await page('',p.context())
  await click('#btnTimerToggle')
  await q.waitForFunction(()=>testApi.state.timer.running)
