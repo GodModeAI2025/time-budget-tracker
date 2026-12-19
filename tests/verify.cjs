@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),pw=require('playwright'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL}=require('node:url')
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'offline-test-')),src=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),file=path.join(dir,'index.html'),url=pathToFileURL(file).href
 const errors=[],requests=[]
-const hooks='saveData,get state(){return state},split,timerAction,elapsedMs,worker'
+const hooks='renderProjects,saveData,get state(){return state},split,timerAction,elapsedMs,worker'
 const cut=src.lastIndexOf('})();',src.indexOf('// Native Schaltflächen')-1)
 assert.ok(cut>0)
 fs.writeFileSync(file,src.slice(0,cut)+'\nwindow.testApi={'+hooks+'};\n'+src.slice(cut))
@@ -78,6 +78,18 @@ async function main(engine){
  await p.setViewportSize({width:320,height:840})
  await click('[data-view=projects]')
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ const boundary=await page()
+ await boundary.click('[data-view=projects]')
+ const labels=await boundary.evaluate(()=>{
+   const {state,renderProjects}=testApi,project=state.projects[0];project.budgetHours=10
+   return [0,479,480,600,601].map(minutes=>{
+     state.entries=[{minutes,projectId:project.id}];renderProjects()
+     return document.querySelector('#projectsGrid .proj-card').innerText
+   })
+ })
+ for(const [i,pattern] of [/Im Budget/,/Im Budget/,/Warnung/,/Budget erreicht/,/überschritten[\s\S]*100,17/].entries())assert.match(labels[i],pattern)
+ for(const name of await boundary.evaluate(()=>testApi.state.projects.map(p=>p.name)))assert.equal(await boundary.getByRole('button',{name:'Projekt bearbeiten · '+name,exact:true}).count(),1)
+ await boundary.context().close()
  await click('[data-view=timesheet]')
  await p.setViewportSize({width:1280,height:840})
  const q=await page('',p.context())
