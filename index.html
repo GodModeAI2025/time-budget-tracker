@@ -351,10 +351,10 @@
     <div class="dlg-head"><h2 id="projDlgTitle">Projekt</h2><button class="btn sm" data-close>Schließen</button></div>
     <form id="projectForm">
       <div class="dlg-body form-grid">
-        <input type="hidden" id="pId">
+        <input type="hidden" id="pId"><p class="full" id="projectProtection" role="status"></p>
         <div class="field full"><label for="pName">Projektname</label><input id="pName" required></div>
         <div class="field"><label for="pClient">Kunde / Abteilung</label><input id="pClient" required></div>
-        <div class="field"><label for="pRate">Stundensatz (€)</label><input id="pRate" type="number" min="0" step="5" required></div>
+        <div class="field"><label for="pRate">Stundensatz (€)</label><input id="pRate" type="number" min="0" step="0.01" required></div>
         <div class="field"><label for="pBudget">Stundenbudget (Std.)</label><input id="pBudget" type="number" min="1" step="1" required></div>
         <div class="field" style="justify-content:end;">
           <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;color:var(--ink);">
@@ -566,6 +566,43 @@
       }, 180);
     }
 
+    // Ältere Dateien können Buchungen ohne Projekt oder eigenen Satz enthalten.
+    // Fehlende Projektdaten lassen sich unter der ursprünglichen ID ergänzen.
+    function recoverProjects(data){
+      const ids=new Map(data.projects.map(p=>[p.id,p]));
+      const timer=data.timer;
+      for(const row of [...data.entries,...(timer.projectId?[timer]:[])]){
+        const id=row.projectId;
+        if(!ids.has(id)){
+          const placeholder={id,name:"Wiederhergestellt · "+id,client:"Kunde unbekannt",rate:null,
+            budgetHours:0,defaultBillable:true,recovered:true,updatedAt:0};
+          data.projects.push(placeholder);ids.set(id,placeholder)
+        }
+        if(row!==timer&&!Number.isFinite(row.rate)&&Number.isFinite(ids.get(id).rate))row.rate=ids.get(id).rate
+      }
+      if(!timer.projectId)timer.projectId=data.projects[0]?.id||"";
+      return data
+    }
+    function validBackup(data){
+      const id=value=>typeof value==="string"&&value.length>0;
+      const unique=rows=>Array.isArray(rows)&&rows.every(x=>x&&id(x.id))&&new Set(rows.map(x=>x.id)).size===rows.length;
+      const t=data?.timer;
+      return !!t&&typeof t.running==="boolean"&&(!t.running||Number.isFinite(t.startedAt)&&t.startedAt>0)&&
+        (!t.projectId||id(t.projectId))&&unique(data.projects)&&unique(data.entries)&&
+        data.projects.every(x=>typeof x.name==="string"&&typeof x.client==="string"&&(x.recovered&&x.rate===null||Number.isFinite(x.rate)&&x.rate>=0)&&Number.isFinite(x.budgetHours))&&
+        data.entries.every(x=>id(x.projectId)&&Number.isFinite(x.minutes)&&x.minutes>0&&typeof x.note==="string"&&typeof x.date==="string"&&
+          (x.rate==null||Number.isFinite(x.rate)&&x.rate>=0))
+    }
+    const charge=e=>e.billable&&Number.isFinite(e.rate)?e.minutes/60*e.rate:0;
+    const unknown=e=>e.billable&&!Number.isFinite(e.rate);
+    function protection(id){
+      if(!id)return "";
+      const count=state.entries.filter(x=>x.projectId===id).length;
+      const locked=state.timer.projectId===id&&(state.timer.running||state.timer.accumulatedMs>0);
+      if(locked)return "Der Timer verwendet dieses Projekt. Vor dem Löschen die Zeit buchen oder verwerfen.";
+      if(count)return count+" Buchungen sind mit diesem Projekt verknüpft. Zum Erhalt der Zuordnung ist Löschen gesperrt.";
+      return ""
+    }
     function projectById(id) { return state.projects.find(p => p.id === id); }
 
     function elapsedMs() {
@@ -612,15 +649,15 @@
       let html = '<thead><tr><th>Datum</th><th>Projekt</th><th>Tätigkeit</th><th>Status</th><th class="num">Dauer</th><th class="num">Umsatz</th><th></th></tr></thead><tbody>';
       sorted.forEach(e => {
         const p = projectById(e.projectId);
-        const rev = e.billable && p ? (e.minutes / 60) * p.rate : 0;
+        const rev = charge(e);
         html += "<tr><td>" + esc(e.date) + "</td><td><strong>" + esc(p ? p.name : "-") + "</strong></td><td>" + esc(e.note) + "</td>" +
           '<td><span class="pill ' + (e.billable ? "ok" : "") + '">' + (e.billable ? "Abrechenbar" : "Intern") + "</span></td>" +
-          '<td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (rev ? fmtEur.format(rev) : "—") + "</td>" +
-          '<td><button class="btn sm danger no-print" data-del-entry="' + e.id + '">×</button></td></tr>';
+          '<td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (unknown(e)?"Satz fehlt":e.billable?fmtEur.format(rev):"—") + "</td>" +
+          '<td><button class="btn sm danger no-print" data-del-entry="' + esc(e.id) + '" aria-label="Buchung löschen · ' + esc(e.note) + '">Löschen</button></td></tr>';
       });
       html += "</tbody>";
       $("#entriesTable").innerHTML = html;
-      $$("[data-del-entry]").forEach(b => b.onclick = () => { state.entries = state.entries.filter(x => x.id !== b.dataset.delEntry); markDirty(); renderAll(); });
+      $$("[data-del-entry]").forEach(b => b.onclick = () => { if(!confirm("Diese Zeitbuchung löschen?"))return;state.entries = state.entries.filter(x => x.id !== b.dataset.delEntry); markDirty(); renderAll(); });
     }
 
     /* ===== Render Projects & Budget Burn ===== */
@@ -631,7 +668,7 @@
         const mins = state.entries.filter(e => e.projectId === p.id).reduce((a, e) => a + e.minutes, 0);
         const usedH = mins / 60;
         const pct = p.budgetHours > 0 ? (usedH / p.budgetHours) * 100 : 0;
-        const rev = state.entries.filter(e => e.projectId === p.id && e.billable).reduce((a, e) => a + (e.minutes / 60) * p.rate, 0);
+        const rev = state.entries.filter(e => e.projectId === p.id && e.billable).reduce((a, e) => a + charge(e), 0);
         let badgeCls = "pill ok", badgeTxt = "Im Budget", barColor = "#12624e";
         if(!p.budgetHours)badgeTxt="Kein Budget";else if(pct===100){badgeTxt="Budget erreicht";badgeCls="pill warn"}else if (pct > 100) { badgeCls = "pill err"; badgeTxt = "Budget überschritten!"; barColor = "#ab2450"; }
         else if (pct >= 80) { badgeCls = "pill warn"; badgeTxt = "Warnung ≥ 80 %"; barColor = "#b25e09"; }
@@ -640,7 +677,7 @@
         card.className = "proj-card";
         card.innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">' +
-            '<div><strong>' + esc(p.name) + '</strong><div style="font-size:12.5px;color:var(--sub);">' + esc(p.client) + " · " + fmtEur.format(p.rate) + "/h</div></div>" +
+            '<div><strong>' + esc(p.name) + '</strong><div style="font-size:12.5px;color:var(--sub);">' + esc(p.client) + " · " + (p.recovered?"Satz fehlt":fmtEur.format(p.rate)) + "/h</div></div>" +
             '<span class="' + badgeCls + '">' + badgeTxt + "</span>" +
           "</div>" +
           '<div class="burn-track"><div class="burn-fill" style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + barColor + ';"></div></div>' +
@@ -648,7 +685,7 @@
             '<span><strong>' + usedH.toFixed(2).replace(".", ",") + " h</strong> von " + p.budgetHours + " h (" + Math.round(pct) + " %)</span>" +
             '<span>Umsatz: <strong>' + fmtEur.format(rev) + "</strong></span>" +
           "</div>" +
-          '<div style="margin-top:10px;display:flex;justify-content:flex-end;" class="no-print"><button class="btn sm" data-edit-proj="' + p.id + '">Bearbeiten</button></div>';
+          '<div style="margin-top:10px;display:flex;justify-content:flex-end;" class="no-print"><button class="btn sm" data-edit-proj="' + esc(p.id) + '">Bearbeiten</button></div>';
         grid.appendChild(card);
       });
       $$("[data-edit-proj]").forEach(b => b.onclick = () => openProjectDialog(projectById(b.dataset.editProj)));
@@ -659,7 +696,7 @@
     function renderReports() {
       const pSel = $("#repProject");
       const curP = pSel.value || "all";
-      pSel.innerHTML = '<option value="all">Alle Projekte</option>' + state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
+      pSel.innerHTML = '<option value="all">Alle Projekte</option>' + state.projects.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
       pSel.value = curP;
 
       const from = $("#repFrom").value || "2000-01-01";
@@ -669,13 +706,13 @@
 
       const totMin = list.reduce((a, e) => a + e.minutes, 0);
       const billMin = list.filter(e => e.billable).reduce((a, e) => a + e.minutes, 0);
-      const rev = list.reduce((a, e) => { const p = projectById(e.projectId); return a + (e.billable && p ? (e.minutes / 60) * p.rate : 0); }, 0);
+      const rev = list.reduce((a, e) => { const p = projectById(e.projectId); return a + (charge(e)); }, 0);
       const billPct = totMin ? Math.round((billMin / totMin) * 100) : 0;
 
       $("#repKpis").innerHTML =
         '<div class="kpi-card"><div class="kpi-label">Gesamtstunden</div><div class="kpi-val">' + fmtH(totMin) + '</div><div class="kpi-sub">' + list.length + ' Buchungen</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Abrechenbare Stunden</div><div class="kpi-val">' + fmtH(billMin) + '</div><div class="kpi-sub">' + billPct + ' % Quote</div></div>' +
-        '<div class="kpi-card"><div class="kpi-label">Abrechenbarer Umsatz</div><div class="kpi-val">' + fmtEur.format(rev) + '</div><div class="kpi-sub">Nach Projekt-Stundensatz</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Abrechenbarer Umsatz</div><div class="kpi-val">' + fmtEur.format(rev) + (list.some(unknown)?"*":"") + '</div><div class="kpi-sub">' + (list.some(unknown)?"* Ohne fehlende Sätze":"Zum Buchungszeitpunkt") + '</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Aktive Projekte</div><div class="kpi-val">' + state.projects.length + '</div><div class="kpi-sub">Im Budget-Monitoring</div></div>';
 
       const proj = curP === "all" ? null : projectById(curP);
@@ -685,10 +722,10 @@
       let html = '<thead><tr><th>Datum</th><th>Projekt</th><th>Tätigkeit</th><th>Art</th><th class="num">Stunden</th><th class="num">Betrag</th></tr></thead><tbody>';
       list.forEach(e => {
         const p = projectById(e.projectId);
-        const r = e.billable && p ? (e.minutes / 60) * p.rate : 0;
-        html += "<tr><td>" + esc(e.date) + "</td><td>" + esc(p ? p.name : "-") + "</td><td>" + esc(e.note) + "</td><td>" + (e.billable ? "Abrechenbar" : "Intern") + '</td><td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (r ? fmtEur.format(r) : "—") + "</td></tr>";
+        const r = charge(e);
+        html += "<tr><td>" + esc(e.date) + "</td><td>" + esc(p ? p.name : "-") + "</td><td>" + esc(e.note) + "</td><td>" + (e.billable ? "Abrechenbar" : "Intern") + '</td><td class="num">' + fmtH(e.minutes) + '</td><td class="num">' + (unknown(e)?"Satz fehlt":e.billable?fmtEur.format(r):"—") + "</td></tr>";
       });
-      html += '<tr class="total-row"><td colspan="4">Gesamtsumme</td><td class="num">' + fmtH(totMin) + '</td><td class="num">' + fmtEur.format(rev) + "</td></tr></tbody>";
+      html += '<tr class="total-row"><td colspan="4">Gesamtsumme</td><td class="num">' + fmtH(totMin) + '</td><td class="num">' + fmtEur.format(rev) + (list.some(unknown)?" (unvollständig)":"") + "</td></tr></tbody>";
       $("#repTable").innerHTML = html;
     }
 
@@ -697,9 +734,12 @@
       $("#pId").value = p ? p.id : "";
       $("#pName").value = p ? p.name : "";
       $("#pClient").value = p ? p.client : "";
-      $("#pRate").value = p ? p.rate : 150;
-      $("#pBudget").value = p ? p.budgetHours : 20;
+      $("#pRate").value = p ? p.rate??"" : 150;
+      $("#pBudget").value = p ? p.budgetHours||1 : 20;
       $("#pBillable").checked = p ? !!p.defaultBillable : true;
+      const reason=protection(p?.id);
+      $("#projectProtection").textContent=(p?.recovered?"Ursprüngliches Projekt fehlt. Name, Kunde und Stundensatz ergänzen. Der Satz gilt für alle Buchungen ohne bekannten Satz. ":"")+reason;
+      $("#btnDelProject").disabled=!!reason;
       $("#btnDelProject").classList.toggle("hidden", !p);
       $("#projectDialog").showModal();
     }
@@ -713,8 +753,8 @@
       const lines = ["Datum;Projekt;Kunde;Tätigkeit;Abrechenbar;Stunden;Umsatz_EUR", ...list.map(e => {
         const p = projectById(e.projectId);
         const h = (e.minutes / 60).toFixed(2).replace(".", ",");
-        const r = (e.billable && p ? (e.minutes / 60) * p.rate : 0).toFixed(2).replace(".", ",");
-        return [e.date, p ? p.name : "", p ? p.client : "", e.note.replace(/;/g, ","), e.billable ? "Ja" : "Nein", h, r].join(";");
+        const r = (charge(e)).toFixed(2).replace(".", ",");
+        return [e.date, p ? p.name : "", p ? p.client : "", e.note, e.billable ? "Ja" : "Nein", h, unknown(e)?"":r].map(x=>'"'+String(x).replaceAll('"','""')+'"').join(";");
       })];
       download(filename, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
     }
@@ -722,7 +762,8 @@
     /* ===== Render All & Events ===== */
     function renderTimerSelect() {
       const sel = $("#tmProject");
-      sel.innerHTML = state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
+      sel.disabled=!!(state.timer.running||state.timer.accumulatedMs);
+      sel.innerHTML = state.projects.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name + " (" + p.client + ")") + "</option>").join("");
       if (state.timer.projectId && state.projects.some(p => p.id === state.timer.projectId)) sel.value = state.timer.projectId;
       $("#tmNote").value = state.timer.note || "";
       $("#tmBillable").checked = !!state.timer.billable;
@@ -730,6 +771,7 @@
     }
 
     function renderAll() {
+      recoverProjects(state);
       renderTimerSelect();
       renderWeekTable();
       renderEntries();
@@ -755,10 +797,11 @@
         const saved=await loadData();
         if(saved&&saved.updatedAt>=state.updatedAt&&saved.timer.startedAt!==expected){state=saved;renderAll();toast("Timer wurde im anderen Tab geändert");return}
         const t=state.timer,now=Date.now();
+        if(action!=="reset"&&!projectById(t.projectId))return toast("Bitte zuerst ein Projekt anlegen und auswählen.");
         if(action==="reset"){
           if(!confirm("Erfasste Zeit verwerfen?"))return;
           Object.assign(t,{running:false,startedAt:null,accumulatedMs:0,parts:[]})
-        }else if(action==="toggle"&&!t.running){t.running=true;t.startedAt=now}
+        }else if(action==="toggle"&&!t.running){if(!t.accumulatedMs)t.rate=projectById(t.projectId).rate;t.running=true;t.startedAt=now}
         else {
           const parts=segments(t,now),ms=parts.reduce((s,x)=>s+x.ms,0);
           if(action==="save"&&ms<1000)return toast("Mindestens eine Sekunde erfassen");
@@ -766,7 +809,7 @@
           if(action==="save"){
             const grouped=new Map();
             for(const x of parts)grouped.set(x.date,(grouped.get(x.date)||0)+x.ms);
-            for(const [date,duration] of grouped)state.entries.push({id:"e-"+uid(),projectId:$("#tmProject").value,date,minutes:duration/60000,note:$("#tmNote").value.trim()||"Arbeitszeit",billable:$("#tmBillable").checked,updatedAt:now});
+            for(const [date,duration] of grouped)state.entries.push({id:"e-"+uid(),projectId:t.projectId,rate:t.rate??projectById(t.projectId).rate,date,minutes:duration/60000,note:$("#tmNote").value.trim()||"Arbeitszeit",billable:$("#tmBillable").checked,updatedAt:now});
             Object.assign(t,{parts:[],accumulatedMs:0,note:""})
           }
         }
@@ -784,15 +827,17 @@
     $("#btnThisWeek").onclick = () => { weekStart = mondayOf(new Date()); renderWeekTable(); };
 
     $("#btnManualEntry").onclick = () => {
-      $("#eProject").innerHTML = state.projects.map(p => '<option value="' + p.id + '">' + esc(p.name) + "</option>").join("");
+      if(!state.projects.length)return toast("Bitte zuerst ein Projekt anlegen.");
+      $("#eProject").innerHTML = state.projects.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>").join("");
       $("#eDate").value = day(new Date());
       $("#eHours").value = "1.5"; $("#eNote").value = ""; $("#eBillable").checked = true;
       $("#entryDialog").showModal();
     };
     $("#entryForm").onsubmit = (e) => {
       e.preventDefault();
+      if(!projectById($("#eProject").value))return alert("Projekt fehlt. Bitte Projekt anlegen oder neu auswählen.");
       state.entries.push({ id: "e-" + uid().slice(0, 6), projectId: $("#eProject").value, date: $("#eDate").value, minutes: Math.round(Number($("#eHours").value) * 60), note: $("#eNote").value.trim(), billable: $("#eBillable").checked, updatedAt: Date.now() });
-      markDirty(); renderAll(); $("#entryDialog").close(); toast("Zeiteintrag gespeichert.");
+      recoverProjects(state);markDirty(); renderAll(); $("#entryDialog").close(); toast("Zeiteintrag gespeichert.");
     };
 
     $("#btnNewProject").onclick = () => openProjectDialog(null);
@@ -802,9 +847,17 @@
       const item = { id, name: $("#pName").value.trim(), client: $("#pClient").value.trim(), rate: Number($("#pRate").value || 0), budgetHours: Number($("#pBudget").value || 10), defaultBillable: $("#pBillable").checked, updatedAt: Date.now() };
       const idx = state.projects.findIndex(p => p.id === id);
       if (idx >= 0) state.projects[idx] = item; else state.projects.push(item);
-      markDirty(); renderAll(); $("#projectDialog").close();
+      recoverProjects(state);markDirty(); renderAll(); $("#projectDialog").close();toast("Projekt gespeichert.");
     };
-    $("#btnDelProject").onclick = () => { state.projects = state.projects.filter(p => p.id !== $("#pId").value); markDirty(); renderAll(); $("#projectDialog").close(); };
+    $("#btnDelProject").onclick = () => {
+      const id=$("#pId").value,reason=protection(id);
+      if(reason){$("#projectProtection").textContent=reason;return}
+      if(!confirm("Projekt ohne Buchungen löschen?"))return;
+      state.projects=state.projects.filter(p=>p.id!==id);
+      if(state.timer.projectId===id)state.timer.projectId=state.projects[0]?.id||"";
+      if($("#repProject").value===id)$("#repProject").value="all";
+      markDirty();renderAll();$("#projectDialog").close();toast("Projekt gelöscht.")
+    };
 
     ["#repProject", "#repFrom", "#repTo"].forEach(s => $(s).onchange = renderReports);
     $("#btnRepCsv").onclick = () => exportEntriesCsv(lastReportEntries, "stundenzettel.csv");
@@ -819,11 +872,13 @@
     $$("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
     $("#btnExpAllCsv").onclick = () => exportEntriesCsv(state.entries, "zeiterfassung-alle.csv");
     $("#btnExpJson").onclick = () => download("time-budget-tracker.json", JSON.stringify(state, null, 2), "application/json");
-    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!p.timer||!Array.isArray(p.projects)||!Array.isArray(p.entries)||!p.entries.every(x=>Number.isFinite(x.minutes)&&x.minutes>0&&p.projects.some(t=>t.id===x.projectId))) throw new Error("Ungültig"); if(!confirm("Zeitdaten einschließlich Timer ersetzen?"))return;state = p; markDirty(); renderAll(); toast("Backup geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
+    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!validBackup(p)) throw new Error("Ungültig"); if(!confirm("Zeitdaten einschließlich Timer ersetzen?"))return;state = recoverProjects(p); markDirty(); renderAll(); toast("Backup geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
     $("#fileJsonMerge").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {
         const p = JSON.parse(await f.text());
+        if(!validBackup(p))throw Error("Ungültige Zeitdaten");
+        recoverProjects(p);
         let n = 0;
         [[state.projects, p.projects], [state.entries, p.entries]].forEach(([loc, inc]) => {
           (inc || []).forEach(it => { const ex = loc.find(x => x.id === it.id); if (!ex) { loc.push(it); n++; } else if ((it.updatedAt || 0) > (ex.updatedAt || 0)) { Object.assign(ex, it); n++; } });
@@ -836,7 +891,7 @@
 
     (async () => {
       const saved = await loadData();
-      if (saved && Array.isArray(saved.entries)) state = saved;
+      if (saved && Array.isArray(saved.entries)) state = recoverProjects(saved);
       $("#repFrom").value = isoDayOffset(-30);
       $("#repTo").value = isoDayOffset(7);
       renderAll();
@@ -847,7 +902,12 @@
   (() => {
     const register=(name,description,execute,schema={},readOnlyHint=true)=>{
       const inputSchema={type:'object',properties:schema,additionalProperties:false,required:Object.keys(schema)};
-      const props={description,inputSchema,annotations:{readOnlyHint}};
+      const fields={"get_budget_status": ["projects", "entries"]}[name];
+      const properties=Object.fromEntries(fields.map(key=>[key,
+        ["requested","valid"].includes(key)?{type:"boolean"}:{type:"integer",minimum:0}
+      ]));
+      const outputSchema={type:"object",properties,required:fields,additionalProperties:false};
+      const props={description,inputSchema,outputSchema,annotations:{readOnlyHint}};
       try {
         const registered=typeof window.toolManager?.registerTool==='function'
           ? window.toolManager.registerTool({name,naturalLanguageProperties:{...props,title:description},execute})
