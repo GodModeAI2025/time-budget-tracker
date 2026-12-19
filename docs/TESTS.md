@@ -2,9 +2,15 @@
 
 | ID | Prüfbereich | Vorgehen | Erwartetes Ergebnis | Status |
 |---|---|---|---|---|
-| T1 | Live-Stoppuhr & Reload | Stoppuhr starten, Seite neu laden, nach 5 Sek. buchen | Timer läuft nahtlos weiter; Buchung erscheint im Timesheet | Verifiziert |
-| T2 | Wochen-Timesheet | Zwischen Wochen blättern und manuellen Eintrag anlegen | Tages- und Wochensummen aktualisieren sich sofort | Verifiziert |
-| T3 | Budget-Ampel | Stunden auf Projekt mit > 80 % und ≥ 100 % Auslastung prüfen | Warn- und Überschreitungs-Badges sowie Burn-Balken zeigen korrekten Status | Verifiziert |
-| T4 | Stundenzettel-Export | Projekt filtern, CSV exportieren, Druckvorschau öffnen | Saubere CSV-Datei und druckfertiger A4-Stundenzettel | Verifiziert |
-| T5 | Multi-Tab-Sync | Zweiten Tab öffnen und Timer im ersten Tab starten | Zweiter Tab zeigt laufenden Timer synchron an | Verifiziert |
-| T6 | Syntax & Zero-CDN | Script-Syntax prüfen; HTML auf externe CDN-Links prüfen | 0 Syntaxfehler, 0 externe Ressourcen | Verifiziert |
+| T1 | Live-Stoppuhr & Reload | Stoppuhr starten, Seite neu laden, nach 5 Sek. buchen | Timer läuft nahtlos weiter; Buchung erscheint im Timesheet | Manueller Prüffall |
+| T2 | Wochen-Timesheet | Zwischen Wochen blättern und manuellen Eintrag anlegen | Tages- und Wochensummen aktualisieren sich sofort | Manueller Prüffall |
+| T3 | Budget-Ampel | Stunden auf Projekt mit > 80 % und ≥ 100 % Auslastung prüfen | Warn- und Überschreitungs-Badges sowie Burn-Balken zeigen korrekten Status | Manueller Prüffall |
+| T4 | Stundenzettel-Export | Projekt filtern, CSV exportieren, Druckvorschau öffnen | Saubere CSV-Datei und druckfertiger A4-Stundenzettel | Manueller Prüffall |
+| T5 | Multi-Tab-Sync | Zweiten Tab öffnen und Timer im ersten Tab starten | Zweiter Tab zeigt laufenden Timer synchron an | Manueller Prüffall |
+| T6 | Syntax & Zero-CDN | Script-Syntax prüfen; HTML auf externe CDN-Links prüfen | 0 Syntaxfehler, 0 externe Ressourcen | Manueller Prüffall |
+
+## Zeitintervalle an lokaler Mitternacht teilen
+
+Die Stoppuhr erfasst absolute Zeitintervalle, Pausen und Tagesgrenzen. Abrechnung ohne Mindestviertelstunde. Für ältere bereits pausierte Zeiten ohne Beginn ist die ursprüngliche Tagesaufteilung nicht rekonstruierbar.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
