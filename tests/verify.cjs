@@ -15,6 +15,10 @@ async function main(engine){
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
   p.on('dialog',d=>d.dismiss())
+  if(profile==='absent')await p.addInitScript(()=>{
+    Object.defineProperty(window,'toolManager',{value:undefined})
+    Object.defineProperty(document,'modelContext',{value:undefined})
+  })
   if(['draft','chrome','both'].includes(profile))await p.addInitScript(mode=>{
     // Testdoubles für die beiden Plattformprofile, niemals in der Anwendung
     window.registered=[]
@@ -32,20 +36,41 @@ async function main(engine){
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Breite '+width)
  }
  await p.keyboard.press('Tab');assert.notEqual(await p.evaluate(()=>document.activeElement.tagName),'BODY')
+ const expected={"get_budget_status": ["projects", "entries"]}
+ const absent=await page('absent')
+ assert.equal(await absent.evaluate(()=>!!window.toolManager||!!document.modelContext),false)
+ await absent.context().close()
  for(const profile of ['both','draft','chrome']){
   const t=await page(profile),results=await t.evaluate(async()=>{
-    let data=[]
+    const data=[]
     for(const [kind,x] of registered){
-      const schema=(kind==='draft'?x.naturalLanguageProperties:x).inputSchema
-      data.push([kind,x.name,schema.type,await x.execute({json:'{"demo":1}'})])
+      const props=kind==='draft'?x.naturalLanguageProperties:x
+      const input=x.name==='check_json'?{json:'{"private":"SYNTHETIC_1729"}'}:{}
+      const value=await x.execute(input)
+      data.push({kind,name:x.name,props:JSON.parse(JSON.stringify(props)),value})
+      if(x.name==='check_json'&&(await x.execute({json:'{'})).valid!==false)throw Error('JSON')
     }
     return data
   })
-  assert.equal(results.length,1)
-  assert.equal(new Set(results.map(r=>r[1])).size,results.length)
-  for(const [kind,name,type,result] of results){
-   assert.equal(type,'object');assert.equal(kind,profile==='chrome'?'chrome':'draft')
-   assert.ok(result&&Object.values(result).every(v=>['number','boolean'].includes(typeof v)),name)
+  assert.deepEqual(results.map(x=>x.name).sort(),Object.keys(expected).sort())
+  for(const {kind,name,props,value} of results){
+   assert.equal(kind,profile==='chrome'?'chrome':'draft')
+   assert.ok(props.description.length)
+   const {inputSchema:input,outputSchema:output}=props
+   assert.equal(input.type,'object');assert.equal(input.additionalProperties,false)
+   assert.deepEqual(input.required,name==='check_json'?['json']:[])
+   assert.deepEqual(Object.keys(input.properties),input.required)
+   assert.equal(output.type,'object');assert.equal(output.additionalProperties,false)
+   assert.deepEqual(Object.keys(output.properties).sort(),[...expected[name]].sort())
+   assert.deepEqual(output.required.sort(),[...expected[name]].sort())
+   assert.deepEqual(Object.keys(value).sort(),[...expected[name]].sort())
+   for(const key of expected[name]){
+    const flag=key==='requested'||key==='valid'
+    assert.equal(output.properties[key].type,flag?'boolean':'integer')
+    if(flag)assert.equal(value[key],key==='valid')
+    else assert.ok(Number.isSafeInteger(value[key])&&value[key]>=0)
+   }
+   assert.equal(props.annotations.readOnlyHint,!('requested' in value))
   }
   await t.context().close()
  }
@@ -70,6 +95,44 @@ async function main(engine){
  })
  assert.deepEqual(times,[[['2026-12-20',10],['2026-12-21',20]],60,1800000])
  await p.reload();await p.waitForFunction(()=>testApi.state.entries.at(-1).minutes===20)
+ const a=await page(),b=await page('',a.context())
+ const exportJson=async source=>{
+   const promise=source.waitForEvent('download')
+   await source.locator('#btnExpJson').evaluate(b=>b.click())
+   return JSON.parse(fs.readFileSync(await (await promise).path(),'utf8'))
+ }
+ const reimport=async data=>{
+   const target=await page()
+   target.removeAllListeners('dialog');target.on('dialog',d=>d.accept())
+   await target.setInputFiles('#fileJsonReplace',{name:'Probe.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+   await target.waitForTimeout(500);await target.reload();await target.waitForTimeout(300)
+   return target
+ }
+ await a.click('[data-view=projects]');await a.click('[data-edit-proj="pr-1"]')
+ assert.ok(await a.isDisabled('#btnDelProject'))
+ assert.match(await a.innerText('#projectProtection'),/4 Buchungen/)
+ const oldRate=await a.evaluate(()=>testApi.state.projects[0].rate)
+ await a.fill('#pRate','215');await a.click('#projectForm [type=submit]')
+ await b.waitForFunction(()=>testApi.state.projects[0].rate===215)
+ assert.equal(await b.evaluate(()=>testApi.state.entries[0].rate),oldRate)
+ await b.click('#btnTimerToggle')
+ await a.waitForFunction(()=>testApi.state.timer.running)
+ await a.click('[data-edit-proj="pr-1"]');assert.match(await a.innerText('#projectProtection'),/Timer/)
+ const data=await exportJson(b),restored=await reimport(data)
+ assert.ok(await restored.evaluate(()=>testApi.state.timer.running&&testApi.state.projects[0].rate===215))
+ await restored.context().close()
+ data.projects.shift();for(const e of data.entries)delete e.rate
+ const orphan=await reimport(data)
+ assert.equal(await orphan.evaluate(()=>testApi.state.entries.filter(e=>e.projectId==='pr-1').length),4)
+ assert.match(await orphan.textContent('#repTable'),/Wiederhergestellt.*Satz fehlt/s)
+ await orphan.click('[data-view=projects]');await orphan.click('[data-edit-proj="pr-1"]')
+ await orphan.fill('#pName','Archiv');await orphan.fill('#pRate','105');await orphan.click('#projectForm [type=submit]')
+ await orphan.click('[data-view=reports]');await orphan.selectOption('#repProject','pr-1')
+ await orphan.emulateMedia({media:'print'})
+ assert.match(await orphan.textContent('#repTable'),/Archiv/)
+ assert.equal(await orphan.locator('#repTable tbody tr').count(),5)
+ assert.ok((await exportJson(orphan)).entries.filter(x=>x.projectId==='pr-1').every(x=>x.rate===105))
+ await orphan.context().close();await a.context().close()
  // Testdoubles for both storage backends, scoped to this temporary page.
  const denied=await page()
  await denied.evaluate(async()=>{
